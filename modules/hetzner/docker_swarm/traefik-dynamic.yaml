@@ -1,0 +1,41 @@
+# Traefik dynamic configuration
+# This file contains static route definitions for services that can't use Docker labels
+# (e.g., Tailscale nodes, external services)
+#
+# To use: Mount this file at /etc/traefik/dynamic.yaml in the Traefik container
+# The file provider is configured with watch=true, so changes are hot-reloaded
+
+http:
+  # Soma (home server) services, reached over Tailscale MagicDNS ("soma").
+  # Soma's own Traefik does the host-based fan-out to the correct backend
+  # container on port 80, so every public domain below reuses the single
+  # "soma" service - adding a new domain later only needs a new router here
+  # (see modules/dns/main.tf for the matching CNAME, and
+  # somav2/docs/traefik-migration-plan.md for the full migration plan).
+  routers:
+    audiobooks:
+      rule: "Host(`audiobooks.jpatrick.io`)"
+      service: soma
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+    jellyfin:
+      rule: "Host(`jellyfin.jpatrick.io`)"
+      service: soma
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    soma:
+      loadBalancer:
+        servers:
+          - url: "http://soma:80"  # Tailscale MagicDNS name for the Soma host
+
+# Adding a new public Soma domain later:
+# 1. Add another router above with a new Host() rule, reusing `service: soma`
+# 2. Add the corresponding Docker label on the backend service in somav2
+# 3. Add a matching entry to the node1_services for_each in modules/dns/main.tf
+# No Traefik stack redeploy is needed - this file is watched and hot-reloaded.

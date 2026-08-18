@@ -70,7 +70,7 @@ resource "cloudflare_dns_record" "node1" {
 }
 
 resource "cloudflare_dns_record" "node1_services" {
-  for_each = toset(["audiobooks", "traefik"])
+  for_each = toset(["audiobooks", "traefik", "jellyfin"])
 
   zone_id = local.zone_id
   name    = each.key
