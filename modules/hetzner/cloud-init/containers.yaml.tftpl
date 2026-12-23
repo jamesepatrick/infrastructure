@@ -1,0 +1,72 @@
+#cloud-config
+yum_repos:
+  docker-ce:
+    name: Docker CE Repository
+    baseurl: https://download.docker.com/linux/centos/$releasever/$basearch/stable
+    enabled: true
+    gpgcheck: true
+    repo_gpgcheck: true
+    gpgkey: https://download.docker.com/linux/centos/gpg
+
+runcmd:
+  - rpm --import https://download.docker.com/linux/centos/gpg
+  - dnf install -y containerd.io docker-ce
+
+  # Enable and start Docker daemon
+  - systemctl daemon-reload
+  - systemctl enable docker
+  - systemctl start docker
+
+  # Add terraform user to docker group (passwordless docker commands)
+  - usermod -aG docker terraform
+
+write_files:
+  # Docker daemon configuration for optimal swarm performance
+  - path: /etc/docker/daemon.json
+    permissions: '0644'
+    owner: root:root
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "10m",
+          "max-file": "3"
+        },
+        "storage-driver": "overlay2"
+      }
+  # Docker Swarm initialization service
+  - path: /etc/systemd/system/docker-swarm-init.service
+    permissions: '0644'
+    owner: root:root
+    content: |
+      [Unit]
+      Description=Initialize Docker Swarm (single-node mode)
+      After=docker.service
+      Requires=docker.service
+      ConditionPathExists=!/var/lib/docker/swarm/state.json
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/docker-swarm-init.sh
+      RemainAfterExit=yes
+
+      [Install]
+      WantedBy=multi-user.target
+
+  # Swarm init script
+  - path: /usr/local/bin/docker-swarm-init.sh
+    permissions: '0755'
+    owner: root:root
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+
+      if docker info | grep -q "Swarm: active"; then
+        echo "Docker Swarm already initialized"
+        exit 0
+      fi
+
+      echo "Initializing Docker Swarm in single-node mode..."
+      ADVERTISE_ADDR=$(hostname -I | awk '{print $1}')
+      docker swarm init --advertise-addr "$ADVERTISE_ADDR"
+      echo "Docker Swarm initialized successfully"

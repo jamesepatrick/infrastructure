@@ -99,10 +99,6 @@ locals {
     templatefile("${path.module}/cloud-init/tailscale.yaml.tftpl", {
       tailscale_auth_key = var.node0_tailscale_auth_key
     }),
-    templatefile("${path.module}/cloud-init/secrets.yaml.tftpl", {
-      op_service_account_token = data.onepassword_item.node0_service_account.credential
-      secret_mappings_yaml     = yamlencode({ secrets = local.node0_secret_mappings })
-    }),
     templatefile("${path.module}/cloud-init/containers.yaml.tftpl", {
     }),
   ]
